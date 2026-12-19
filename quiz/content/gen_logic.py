@@ -4,6 +4,7 @@ all the orders of five people. A choice is "right" only if it holds in every cas
 at least one case, so no item can have two right answers.
 """
 import itertools
+import re
 
 from .item import GenerationError, item, pick_choices
 
@@ -231,6 +232,7 @@ TEMPLATES = [
 def _sentence(tpl, scene):
     s = tpl.format(P=scene["P"][0], Q=scene["Q"][0], R=scene["R"][0], nP=scene["P"][1], nQ=scene["Q"][1],
                    nR=scene["R"][1])
+    s = re.sub(r" e (?=[eE][^'])", " ed ", s)  # "piove ed esco"
     return s[0].upper() + s[1:]
 
 
@@ -341,6 +343,9 @@ def gen_syllogism(rng, d):
         ask_false = rng.random() < 0.3
         if ask_false:
             right = [c for c in cands if not any(holds(c, m) for m in strict)]
+            if d > 1:
+                # from level 2 the answer is never just the negation of a premise: that one is too easy to spot
+                right = [c for c in right if not any(same_meaning(c, (NEGATION[p[0]], p[1], p[2])) for p in prem)]
             wrong = [c for c in cands if any(holds(c, m) for m in loose)]
         else:
             right = [c for c in cands if all(holds(c, m) for m in strict)]
@@ -351,6 +356,14 @@ def gen_syllogism(rng, d):
         raise GenerationError("no syllogism")
     r = rng.choice(right)
     rng.shuffle(wrong)
+    # two choices that say the same thing ("Nessun A e' un B", "Nessun B e' un A") can be ruled out together
+    distinct = []
+    for w in wrong:
+        if not any(same_meaning(w, u) for u in distinct):
+            distinct.append(w)
+    wrong = distinct
+    if len(wrong) < 4:
+        raise GenerationError("not enough distinct choices")
     form = rng.randrange(2) if d > 1 else 0
     choices, ans = pick_choices(rng, phrase(r, nouns, form), [phrase(w, nouns, rng.randrange(2) if d > 1 else 0)
                                                               for w in wrong], 5)
@@ -359,7 +372,7 @@ def gen_syllogism(rng, d):
     prompt = f"Se sono vere le affermazioni seguenti:\n{premises}\nquale delle seguenti e' sicuramente {word}?"
     how = ("Disegna i tre insiemi (diagrammi di Venn) e prova tutti i casi possibili compatibili con le premesse: "
            f"\"{phrase(r, nouns, form)}\" e' {'falsa' if ask_false else 'vera'} in ogni caso. Per ognuna delle altre "
-           f"si trova almeno un caso compatibile in cui {'e vera' if ask_false else 'e falsa'}, quindi non e' "
+           f"si trova almeno un caso compatibile in cui {'e\' vera' if ask_false else 'e\' falsa'}, quindi non e' "
            f"{'sicuramente falsa' if ask_false else 'sicura'}.")
     return dict(topic="quantificatori", prompt=prompt, choices=choices, answer=ans, explanation=how)
 
@@ -373,8 +386,14 @@ def gen_negation(rng, d):
     stmt = (q, 0, 1)
     right_stmt = (NEGATION[q], 0, 1)
     cands = [(qq, x, y) for qq in NEGATION for x in range(2) for y in range(2) if x != y]
-    wrong = [c for c in cands if not same_meaning(c, right_stmt)
-             and not all(holds(c, m) != holds(stmt, m) for m in models([], True, (0, 1)))]
+    # neither the statement itself (or a rewording of it) nor two choices with the same meaning
+    wrong = []
+    for c in cands:
+        if same_meaning(c, right_stmt) or same_meaning(c, stmt) or any(same_meaning(c, w) for w in wrong):
+            continue
+        if all(holds(c, m) != holds(stmt, m) for m in models([], True, (0, 1))):
+            continue
+        wrong.append(c)
     rng.shuffle(wrong)
     choices, ans = pick_choices(rng, phrase(right_stmt, nouns, rng.randrange(2)),
                                 [phrase(w, nouns, rng.randrange(2)) for w in wrong], 5,
@@ -486,13 +505,13 @@ def gen_conditions(rng, d):
 
 # ---------------------------------------------------------------- deductions: who comes where
 PEOPLE = ["Anna", "Bruno", "Carla", "Dario", "Elena", "Franco", "Giada", "Ivo", "Lia", "Marco"]
-ORD = ["primo", "secondo", "terzo", "quarto", "quinto"]
 ORD_F = ["prima", "seconda", "terza", "quarta", "quinta"]
 FEMALE = {"Anna", "Carla", "Elena", "Giada", "Lia"}
 
 
-def _o(name, k):
-    return (ORD_F if name in FEMALE else ORD)[k]
+def _place(k):
+    """'in prima posizione': never 'arriva prima', which reads like 'arriva prima di'."""
+    return f"in {ORD_F[k]} posizione"
 
 
 def gen_order(rng, d):
@@ -514,12 +533,14 @@ def gen_order(rng, d):
             return ("next", n, prev), f"{n} arriva subito dopo {prev}"
         if t == "notpos":
             k = rng.choice([i for i in range(5) if i != pos[a]])
-            return ("notpos", a, k), f"{a} non arriva {_o(a, k)}"
+            return ("notpos", a, k), f"{a} non arriva {_place(k)}"
         if t == "pos":
-            return ("pos", a, pos[a]), f"{a} arriva {_o(a, pos[a])}"
+            return ("pos", a, pos[a]), f"{a} arriva {_place(pos[a])}"
         if abs(pos[a] - pos[b]) == 1:
             return make()
-        return ("notadj", a, b), f"{a} e {b} non arrivano uno subito dopo l'altro"
+        both_f = a in FEMALE and b in FEMALE
+        return ("notadj", a, b), (f"{a} e {b} non arrivano " +
+                                  ("una subito dopo l'altra" if both_f else "uno subito dopo l'altro"))
 
     def ok(c, place):
         k = c[0]
@@ -562,7 +583,7 @@ def gen_order(rng, d):
     if len(cons) < 3:
         raise GenerationError("too easy")
     clues = "\n".join(f"- {t}." for _, t in cons)
-    who = "Chi arriva " + ORD[ask] + " (o " + ORD_F[ask] + ")?"
+    who = f"Chi arriva {_place(ask)}?"
     prompt = f"{', '.join(names[:-1])} e {names[-1]} fanno una gara; non ci sono arrivi a pari merito. Si sa che:\n{clues}\n{who}"
     choices = names[:]
     rng.shuffle(choices)
@@ -575,13 +596,13 @@ def gen_order(rng, d):
 INFO_GENERATORS = {
     "truth-table": (1, "logica", gen_truth_table),
     "equivalence": (1, "logica", gen_equivalence),
-    "translate": (1, "logica", gen_translate),
+    "translate": (2, "logica", gen_translate),
 }
 TOLC_GENERATORS = {
-    "syllogism": (1, "rv", gen_syllogism),
-    "negation": (1, "rv", gen_negation),
+    "syllogism": (2, "rv", gen_syllogism),
+    "negation": (2, "rv", gen_negation),
     "conditions": (1, "rv", gen_conditions),
-    "order": (1, "rv", gen_order),
+    "order": (2, "rv", gen_order),
 }
 
 

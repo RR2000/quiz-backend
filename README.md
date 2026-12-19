@@ -38,7 +38,10 @@ official CISIA exercises are linked from the app.
   word problems. Answers are computed; quantifier and puzzle answers are checked by brute force over every Venn model
   or every order, so a question never has two right answers. Distractors are the classic mistakes. An item id
   (`g:<generator>:<version>:<difficulty>:<seed>`) rebuilds the same question, so nothing but ids is stored.
-  Thousands of variants per generator.
+  Thousands of variants per generator. The difficulty (1-3) changes the question, not just the label: bigger numbers,
+  more steps or a harder form at level 3 (the levels of each math generator are listed at the top of `gen_math.py`).
+  No two choices may have the same value written differently (`2^25` and `32^5`, `1/2` and `0,5`): such a seed is
+  skipped. `tests/test_question_quality.py` scans thousands of generated questions per generator for this.
 - **Written bank** (`quiz/content/bank/*.json`): biology and reading comprehension (original passages). Every item has
   one right answer, an explanation, a topic and a difficulty; the choices are shuffled per item. A question can be
   retired with `"retired": true` (its id stays reserved).

@@ -12,7 +12,7 @@ import random
 import secrets
 
 from . import catalog, gen_info, gen_logic, gen_math
-from .item import GenerationError, rng_for
+from .item import GenerationError, numeric_value, rng_for
 
 # generator name -> (module, version, subject, section, topic)
 GENERATORS = {}
@@ -88,6 +88,12 @@ def generate(name, d, seed):
             continue
         if subject == "tolc-psi" and n != 5:
             continue
+        # the same number written twice ("32^5" and "2^25", "0,5" and "1/2") would be two right answers or a give-away
+        if subject == "tolc-psi":
+            values = [numeric_value(c["text"]) for c in it["choices"] if "text" in c]
+            values = [v for v in values if v is not None]
+            if len(set(values)) != len(values):
+                continue
         it["id"] = f"g:{name}:{version}:{d}:{s}"
         return it
     raise GenerationError(f"{name}: no item from seed {seed}")
