@@ -72,8 +72,12 @@ def start(cfg):
     params = {
         "response_type": "code", "client_id": cfg["OIDC_CLIENT_ID"], "redirect_uri": cfg["BASE_URL"] + "/auth/callback",
         "state": state, "nonce": nonce, "code_challenge": challenge, "code_challenge_method": "S256",
-        "scope": "openid email profile", "ui_locales": "it",
+        "scope": "openid email profile urn:zitadel:iam:user:resourceowner", "ui_locales": "it",
     }
+    if cfg.get("OIDC_ORG_ID"):
+        params["scope"] += " urn:zitadel:iam:org:id:" + cfg["OIDC_ORG_ID"]
+    if cfg.get("OIDC_IDP_ID"):
+        params["scope"] += " urn:zitadel:iam:org:idp:id:" + cfg["OIDC_IDP_ID"]
     return doc["authorization_endpoint"] + "?" + urllib.parse.urlencode(params), state, nonce, verifier
 
 
@@ -112,6 +116,8 @@ def finish(cfg, saved, code):
         "sub": claims["sub"],
         "email": (info.get("email") or "").strip() or None,
         "email_verified": info.get("email_verified") is True,
+        "org": str(info.get("urn:zitadel:iam:user:resourceowner:id") or claims.get("urn:zitadel:iam:user:resourceowner:id")
+                   or ""),
         "name": (info.get("name") or info.get("given_name") or info.get("preferred_username") or "").strip()[:80] or None,
     }, id_token
 

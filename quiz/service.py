@@ -188,6 +188,14 @@ def create(user, subject, mode, section=None, topic=None, count=None, focus=()):
         blocks = [{"key": "train", "label": title, "minutes": None, "count": len(picked)}]
         scoring = s["exam"]["scoring"]
         rows = [(0, iid) for iid, *_ in picked]
+    elif mode == "saved":
+        saved = [b["item_id"] for b in bookmarks(user, subject)]
+        if not saved:
+            raise QuizError("empty", "Non hai ancora salvato nessuna domanda.")
+        rows = [(0, iid) for iid in saved[:count]]
+        title = "Domande salvate"
+        blocks = [{"key": "saved", "label": title, "minutes": None, "count": len(rows)}]
+        scoring = s["exam"]["scoring"]
     elif mode == "review":
         wrong = review_items(user["id"], subject)
         if not wrong:
@@ -211,6 +219,34 @@ def create(user, subject, mode, section=None, topic=None, count=None, focus=()):
                            VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                         (qid, pos, bi, iid, it["section"], it["topic"], it["difficulty"]))
     return get(user, qid)
+
+
+def bookmarks(user, subject=None):
+    rows = db.all_rows("""SELECT item_id, subject, created_at FROM bookmarks
+                          WHERE user_id = %s AND (%s::text IS NULL OR subject = %s) ORDER BY created_at DESC""",
+                       (user["id"], subject, subject))
+    out = []
+    for r in rows:
+        try:
+            it = content.render(r["item_id"])
+        except (KeyError, ValueError, content.GenerationError):
+            continue
+        out.append({"item_id": r["item_id"], "subject": r["subject"], "section": it["section"], "topic": it["topic"],
+                    "prompt": it["prompt"], "created_at": r["created_at"].isoformat()})
+    return out
+
+
+def bookmark(user, item_id, on):
+    try:
+        it = content.render(item_id)
+    except (KeyError, ValueError, content.GenerationError):
+        raise QuizError("item", "Domanda sconosciuta.") from None
+    if on:
+        db.run("""INSERT INTO bookmarks (user_id, item_id, subject) VALUES (%s, %s, %s)
+                  ON CONFLICT DO NOTHING""", (user["id"], item_id, it["subject"]))
+    else:
+        db.run("DELETE FROM bookmarks WHERE user_id = %s AND item_id = %s", (user["id"], item_id))
+    return {"item_id": item_id, "saved": on}
 
 
 def review_items(user_id, subject):
@@ -256,6 +292,7 @@ def _deadline_passed(q, now=None):
 def get(user, qid):
     q = _load(user, qid)
     items = db.all_rows("SELECT * FROM quiz_items WHERE quiz_id = %s ORDER BY position", (qid,))
+    saved = {r["item_id"] for r in db.all_rows("SELECT item_id FROM bookmarks WHERE user_id = %s", (user["id"],))}
     finished = q["finished_at"] is not None
     reveal_all = finished
     out_items = []
@@ -265,7 +302,8 @@ def get(user, qid):
         # training and review show the solution as soon as the question is answered; the exam only at the end
         reveal = reveal_all or (q["mode"] != "exam" and answered)
         pub = content.public(it, reveal=reveal)
-        pub.update(position=r["position"], block=r["block"], choice=r["choice"], answered=answered)
+        pub.update(position=r["position"], block=r["block"], choice=r["choice"], answered=answered,
+                   saved=r["item_id"] in saved)
         if reveal and answered:
             pub["correct"] = r["correct"]
         out_items.append(pub)
@@ -393,6 +431,7 @@ def stats(user, subject):
                            AND mode = 'exam' AND finished_at IS NOT NULL ORDER BY created_at DESC LIMIT 10""",
                         (user["id"], subject))
     return {"subject": subject, "sections": sections, "review_count": len(review_items(user["id"], subject)),
+            "saved_count": len(bookmarks(user, subject)),
             "exams": [{"id": e["id"], "created_at": e["created_at"].isoformat(),
                        "score": float(e["score"]) if e["score"] is not None else None} for e in exams]}
 

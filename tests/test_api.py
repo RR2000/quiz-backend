@@ -243,3 +243,65 @@ def test_config_refuses_unsafe_settings(idp):
         config_mod.check(c)
     with pytest.raises(config_mod.ConfigError):
         config_mod.check(config_mod.load({"QUIZ_OIDC_ISSUER": "https://a.example", "QUIZ_OIDC_CLIENT_ID": "1"}))
+
+
+def test_members_of_the_quiz_organization_get_in_without_the_list(app, idp):
+    from tests.conftest import QUIZ_ORG
+    c = app.test_client()
+    assert sign_in(c, idp, "friend@example.invalid", org=QUIZ_ORG).headers["Location"] == "/"
+    assert c.get("/api/me").status_code == 200
+    q = idp.authorize_requests[-1]
+    assert "urn:zitadel:iam:org:id:" + QUIZ_ORG in q["scope"] and "urn:zitadel:iam:user:resourceowner" in q["scope"]
+    # another organization: not without the list
+    c2 = app.test_client()
+    assert sign_in(c2, idp, "other@example.invalid", org="777777777").headers["Location"] == "/?login=not-invited"
+
+
+def test_two_people_never_see_each_other(app, idp):
+    """Everything is per account (Zitadel subject): quizzes, answers, mistakes, progress, exams, saved questions."""
+    from tests.conftest import QUIZ_ORG
+    a, b = app.test_client(), app.test_client()
+    sign_in(a, idp, "anna@example.invalid", sub="sub-anna", org=QUIZ_ORG)
+    sign_in(b, idp, "bea@example.invalid", sub="sub-bea", org=QUIZ_ORG)
+    q = post(a, "/api/quizzes", {"subject": "informatica", "mode": "train", "count": 3}).json
+    for it in q["items"]:
+        right = content.render(it["id"])["answer"]
+        post(a, f"/api/quizzes/{q['id']}/answer", {"position": it["position"], "choice": (right + 1) % len(it["choices"])})
+    assert post(a, "/api/bookmarks", {"item_id": q["items"][0]["id"]}).json["saved"] is True
+    ex = post(a, "/api/quizzes", {"subject": "informatica", "mode": "exam"}).json
+    post(a, f"/api/quizzes/{ex['id']}/finish")
+    # A sees all of it
+    sa = a.get("/api/stats/informatica").json
+    assert sa["review_count"] == 3 and sa["saved_count"] == 1 and len(sa["exams"]) == 1
+    assert len(a.get("/api/quizzes").json["quizzes"]) == 2
+    # B sees nothing of A
+    sb = b.get("/api/stats/informatica").json
+    assert sb["review_count"] == 0 and sb["saved_count"] == 0 and sb["exams"] == []
+    assert all(t["answered"] == 0 for s in sb["sections"] for t in s["topics"])
+    assert b.get("/api/quizzes").json["quizzes"] == []
+    assert b.get("/api/bookmarks").json["bookmarks"] == []
+    assert b.get(f"/api/quizzes/{q['id']}").status_code == 404
+    assert post(b, f"/api/quizzes/{q['id']}/finish").status_code == 404
+    assert post(b, f"/api/quizzes/{ex['id']}/next-block").status_code == 404
+    assert post(b, "/api/quizzes", {"subject": "informatica", "mode": "review"}).json["error"] == "empty"
+    assert post(b, "/api/quizzes", {"subject": "informatica", "mode": "saved"}).json["error"] == "empty"
+    # the same person on another device (new sign-in, same subject) finds everything
+    a2 = app.test_client()
+    sign_in(a2, idp, "anna@example.invalid", sub="sub-anna", org=QUIZ_ORG)
+    assert a2.get("/api/stats/informatica").json["review_count"] == 3
+
+
+def test_bookmarks_and_saved_quiz(student):
+    q = post(student, "/api/quizzes", {"subject": "tolc-psi", "mode": "train", "section": "bio", "count": 3}).json
+    ids = [i["id"] for i in q["items"]]
+    for iid in ids[:2]:
+        assert post(student, "/api/bookmarks", {"item_id": iid}).status_code == 200
+    assert post(student, "/api/bookmarks", {"item_id": ids[0]}).status_code == 200  # twice is fine
+    assert student.get(f"/api/quizzes/{q['id']}").json["items"][0]["saved"] is True
+    saved = student.get("/api/bookmarks?subject=tolc-psi").json["bookmarks"]
+    assert {s["item_id"] for s in saved} == set(ids[:2])
+    sq = post(student, "/api/quizzes", {"subject": "tolc-psi", "mode": "saved"}).json
+    assert {i["id"] for i in sq["items"]} == set(ids[:2]) and sq["mode"] == "saved"
+    post(student, "/api/bookmarks", {"item_id": ids[0], "saved": False})
+    assert len(student.get("/api/bookmarks").json["bookmarks"]) == 1
+    assert post(student, "/api/bookmarks", {"item_id": "b:nope"}).status_code == 400

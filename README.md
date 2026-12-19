@@ -13,7 +13,12 @@ Two ways to practise, for each subject:
   question with its explanation. The mistakes (from exams and training) go to **"Ripasso degli errori"** until they are
   answered right.
 
-Progress per topic, the last exam scores and a **"segnala errore"** button on every question (Raoul sees the reports).
+Progress per topic, the last exam scores, **saved questions** ("salva", then a quiz of the saved ones) and a
+**"segnala errore"** button on every question (Raoul sees the reports).
+
+Several people can use it: everything (answers, mistakes, progress, exam results, saved questions) is stored on the
+server per account, keyed on the Zitadel subject, so it follows the account across devices; every read and write is
+scoped to the signed-in person (tests: `test_two_people_never_see_each_other`).
 
 ## Subjects
 
@@ -49,11 +54,12 @@ All under `/api`, JSON, session cookie. POSTs must be JSON from the site's own o
 |---|---|
 | `GET /api/health` | 200 with the database, 503 without |
 | `GET /api/me`, `GET /api/catalog` | who is signed in; subjects, sections, topics, exam structure |
-| `POST /api/quizzes` | `{subject, mode: train\|exam\|review, section?, topic?, count?}` |
+| `POST /api/quizzes` | `{subject, mode: train\|exam\|review\|saved, section?, topic?, count?}` |
 | `GET /api/quizzes[?subject=]`, `GET /api/quizzes/<id>` | history; one quiz (answers revealed after answering in training, at the end in exams) |
 | `POST /api/quizzes/<id>/answer` | `{position, choice}`; training answers once and gets the solution; exam answers can change or be cleared (`null`) until the section closes |
 | `POST /api/quizzes/<id>/next-block`, `/finish` | close the exam section (the last one ends the exam); end a quiz |
 | `GET /api/stats/<subject>` | per section and topic: answered, right, recent accuracy, level; review count; last exams |
+| `GET /api/bookmarks[?subject=]`, `POST /api/bookmarks` | saved questions; `{item_id, saved: true\|false}` |
 | `POST /api/reports` | `{item_id, message}` ("segnala errore") |
 | `GET /api/admin/reports`, `POST /api/admin/reports/<id>/resolve`, `GET /api/admin/item?id=` | admins only |
 
@@ -67,7 +73,9 @@ added to the home screen. `POST /auth/logout` returns the Zitadel end-session UR
 |---|---|
 | `QUIZ_BASE_URL` | public address, e.g. `https://quiz-dev.raoulrondinella.dev` |
 | `QUIZ_OIDC_ISSUER`, `QUIZ_OIDC_CLIENT_ID`, `QUIZ_OIDC_CLIENT_SECRET` | Zitadel; empty secret = public client with PKCE |
-| `QUIZ_ALLOWED_EMAILS` | **invite list**: verified e-mails that may use the site (secret of the deployment, never in git) |
+| `QUIZ_OIDC_ORG_ID` | the Zitadel organization of the quiz users: its login policy applies (Google, no forced second factor) and **its members may use the site** (Raoul enables a person by creating her account there) |
+| `QUIZ_OIDC_IDP_ID` | optional: straight to this identity provider (Google) instead of the Zitadel login page |
+| `QUIZ_ALLOWED_EMAILS` | optional extra invite list: verified e-mails allowed from other organizations (secret of the deployment, never in git) |
 | `QUIZ_ADMIN_EMAILS` | also allowed, and see the error reports (default `raoul@raoulrondinella.dev`) |
 | `QUIZ_FOCUS_TOPICS` | `section.topic` trained first until there are 40 answers of one's own, e.g. `rv.quantificatori` |
 | `QUIZ_SESSION_DAYS` | rolling session, default 90: each visit extends it |

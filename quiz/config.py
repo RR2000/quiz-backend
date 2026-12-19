@@ -19,6 +19,10 @@ def load(env=None):
         "OIDC_ISSUER": e.get("QUIZ_OIDC_ISSUER", "").rstrip("/"),
         "OIDC_CLIENT_ID": e.get("QUIZ_OIDC_CLIENT_ID", ""),
         "OIDC_CLIENT_SECRET": e.get("QUIZ_OIDC_CLIENT_SECRET", ""),
+        # the Zitadel organization of the quiz users: its login policy applies (Google, no forced second factor)
+        "OIDC_ORG_ID": e.get("QUIZ_OIDC_ORG_ID", ""),
+        # optional: straight to this identity provider (Google) instead of the Zitadel login page
+        "OIDC_IDP_ID": e.get("QUIZ_OIDC_IDP_ID", ""),
         "OIDC_ALLOW_HTTP": e.get("QUIZ_OIDC_ALLOW_HTTP", "") == "1",
         # invite only: who may use the site (verified e-mail of the Zitadel account); admins see the error reports.
         # The list lives in the deployment secrets, never in this public repository.
@@ -54,6 +58,9 @@ def check(c):
     for x in c["ALLOWED_EMAILS"] + c["ADMIN_EMAILS"]:
         if not re.fullmatch(r"[^@\s,]+@[^@\s,]+\.[a-z]{2,}", x):
             raise ConfigError(f"not an e-mail address in QUIZ_ALLOWED_EMAILS or QUIZ_ADMIN_EMAILS: {x[:3]}...")
+    for k in ("OIDC_ORG_ID", "OIDC_IDP_ID"):
+        if c[k] and not re.fullmatch(r"[0-9]{6,32}", c[k]):
+            raise ConfigError(f"QUIZ_{k}: a Zitadel numeric id")
     if not 1 <= c["SESSION_DAYS"] <= 400:
         raise ConfigError("QUIZ_SESSION_DAYS: 1 to 400")
     if not c["DB"]["password"] and not c["TESTING"]:

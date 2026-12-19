@@ -106,6 +106,17 @@ def create_app(cfg=None):
     def stats(subject):
         return jsonify(service.stats(g.user, subject))
 
+    @app.get("/api/bookmarks")
+    @auth.required
+    def list_bookmarks():
+        return jsonify({"bookmarks": service.bookmarks(g.user, request.args.get("subject") or None)})
+
+    @app.post("/api/bookmarks")
+    @auth.required
+    def set_bookmark():
+        b = body()
+        return jsonify(service.bookmark(g.user, str(b.get("item_id") or ""), b.get("saved") is not False))
+
     @app.post("/api/reports")
     @auth.required
     def report():

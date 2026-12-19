@@ -2,7 +2,8 @@
 
 - /auth/login: starts the authorization code flow (PKCE); the state lives in the database, not in a cookie, so the
   flow survives the iPhone moving between Safari and an app added to the home screen.
-- /auth/callback: checks the person (verified e-mail on the invite list), creates the session, back to the app.
+- /auth/callback: checks the person (verified e-mail, and either a member of the Zitadel organization of the quiz
+  users or on the e-mail invite list), creates the session, back to the app. Data is keyed on the Zitadel subject.
 - The session cookie is HttpOnly, Secure, SameSite=Lax, set by the server (Safari does not cap it at 7 days as it does
   for cookies written by scripts) and rolling: each visit extends it to SESSION_DAYS.
 """
@@ -68,17 +69,19 @@ def callback():
         current_app.logger.warning("callback: %s", e)
         return redirect("/?login=failed")
     email = (person["email"] or "").lower()
-    if not person["email_verified"] or email not in set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"]):
+    member = bool(cfg["OIDC_ORG_ID"]) and person.get("org") == cfg["OIDC_ORG_ID"]
+    listed = email in set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"])
+    if not person["email_verified"] or not (listed or member):
         # invite only; never log the address
         current_app.logger.info("callback: account not on the invite list")
         return redirect("/?login=not-invited")
     token = secrets.token_urlsafe(32)
     expires = _now() + timedelta(days=cfg["SESSION_DAYS"])
     with db.tx() as cur:
-        cur.execute("""INSERT INTO users (sub, email, name) VALUES (%s, %s, %s)
-                       ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email,
+        cur.execute("""INSERT INTO users (sub, email, name, member) VALUES (%s, %s, %s, %s)
+                       ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email, member = EXCLUDED.member,
                            name = COALESCE(EXCLUDED.name, users.name), last_seen = now()
-                       RETURNING id""", (person["sub"], email, person["name"]))
+                       RETURNING id""", (person["sub"], email, person["name"], member))
         uid = cur.fetchone()["id"]
         cur.execute("DELETE FROM sessions WHERE expires_at < now()")
         cur.execute("INSERT INTO sessions (token_hash, user_id, id_token, expires_at) VALUES (%s, %s, %s, %s)",
@@ -113,12 +116,12 @@ def load_user():
     if not token:
         return
     cfg = _cfg()
-    row = db.one("""SELECT s.expires_at, u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+    row = db.one("""SELECT s.expires_at, u.id, u.email, u.name, u.member FROM sessions s JOIN users u ON u.id = s.user_id
                     WHERE s.token_hash = %s AND s.expires_at > now()""", (_hash(token),))
     if not row:
         return
     allowed = set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"])
-    if row["email"] not in allowed:
+    if row["email"] not in allowed and not (row["member"] and cfg["OIDC_ORG_ID"]):
         # removed from the invite list: the session ends now
         db.run("DELETE FROM sessions WHERE token_hash = %s", (_hash(token),))
         return
