@@ -64,8 +64,10 @@ def forget_discovery():
         _discovery.update(at=0, doc=None, issuer=None)
 
 
-def start(cfg):
-    """Returns (authorization URL, state, nonce, PKCE verifier)."""
+def start(cfg, google=False):
+    """Returns (authorization URL, state, nonce, PKCE verifier). No organization is forced: the family members (their
+    own Zitadel organization, Google only) and Raoul (his organization, passkey) use the same app. google=True jumps
+    straight to the Google identity provider (QUIZ_OIDC_IDP_ID) instead of the Zitadel login page."""
     doc = discovery(cfg)
     state, nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
     challenge = b64e(hashlib.sha256(verifier.encode()).digest())
@@ -74,9 +76,10 @@ def start(cfg):
         "state": state, "nonce": nonce, "code_challenge": challenge, "code_challenge_method": "S256",
         "scope": "openid email profile urn:zitadel:iam:user:resourceowner", "ui_locales": "it",
     }
-    if cfg.get("OIDC_ORG_ID"):
-        params["scope"] += " urn:zitadel:iam:org:id:" + cfg["OIDC_ORG_ID"]
-    if cfg.get("OIDC_IDP_ID"):
+    if cfg.get("OIDC_ROLE"):
+        # the roles of the person in the quiz project (claim urn:zitadel:iam:org:project:roles)
+        params["scope"] += " urn:zitadel:iam:org:projects:roles"
+    if google and cfg.get("OIDC_IDP_ID"):
         params["scope"] += " urn:zitadel:iam:org:idp:id:" + cfg["OIDC_IDP_ID"]
     return doc["authorization_endpoint"] + "?" + urllib.parse.urlencode(params), state, nonce, verifier
 
@@ -118,8 +121,14 @@ def finish(cfg, saved, code):
         "email_verified": info.get("email_verified") is True,
         "org": str(info.get("urn:zitadel:iam:user:resourceowner:id") or claims.get("urn:zitadel:iam:user:resourceowner:id")
                    or ""),
+        "roles": sorted(_roles(info) | _roles(claims)),
         "name": (info.get("name") or info.get("given_name") or info.get("preferred_username") or "").strip()[:80] or None,
     }, id_token
+
+
+def _roles(claims):
+    r = claims.get("urn:zitadel:iam:org:project:roles")
+    return set(r) if isinstance(r, dict) else set()
 
 
 def logout_url(cfg, id_token):

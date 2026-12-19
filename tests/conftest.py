@@ -46,7 +46,7 @@ def env(idp, **extra):
         "QUIZ_BASE_URL": BASE, "QUIZ_OIDC_ISSUER": idp.issuer, "QUIZ_OIDC_CLIENT_ID": idp.client_id,
         "QUIZ_OIDC_CLIENT_SECRET": idp.client_secret, "QUIZ_OIDC_ALLOW_HTTP": "1",
         "QUIZ_ALLOWED_EMAILS": STUDENT, "QUIZ_ADMIN_EMAILS": ADMIN, "QUIZ_FOCUS_TOPICS": "rv.quantificatori",
-        "QUIZ_OIDC_ORG_ID": "424242424242",
+        "QUIZ_OIDC_ORG_ID": "424242424242", "QUIZ_OIDC_ROLE": "quiz", "QUIZ_OIDC_IDP_ID": "313131313131",
         "DB_HOST": DB["host"], "DB_PORT": str(DB["port"]), "DB_NAME": DB["dbname"], "DB_USER": DB["user"],
         "DB_PASSWORD": DB["password"],
     }
@@ -82,11 +82,14 @@ def clean(app):
 QUIZ_ORG = "424242424242"
 
 
-def sign_in(client, idp, email, sub=None, verified=True, next_path=None, org=None):
+def sign_in(client, idp, email, sub=None, verified=True, next_path=None, org=None, roles=None, google=False):
     idp.next_user = {"sub": sub or "sub-" + email, "email": email, "email_verified": verified, "name": "Test"}
     if org:
         idp.next_user["urn:zitadel:iam:user:resourceowner:id"] = org
-    r = client.get("/auth/login" + (f"?next={urllib.parse.quote(next_path)}" if next_path else ""))
+    if roles:
+        idp.next_user["urn:zitadel:iam:org:project:roles"] = {r: {org or "1": "x"} for r in roles}
+    args = {k: v for k, v in (("next", next_path), ("with", "google" if google else None)) if v}
+    r = client.get("/auth/login" + ("?" + urllib.parse.urlencode(args) if args else ""))
     assert r.status_code == 302
     loc = idp.authorize(r.headers["Location"])
     u = urllib.parse.urlsplit(loc)

@@ -251,10 +251,27 @@ def test_members_of_the_quiz_organization_get_in_without_the_list(app, idp):
     assert sign_in(c, idp, "friend@example.invalid", org=QUIZ_ORG).headers["Location"] == "/"
     assert c.get("/api/me").status_code == 200
     q = idp.authorize_requests[-1]
-    assert "urn:zitadel:iam:org:id:" + QUIZ_ORG in q["scope"] and "urn:zitadel:iam:user:resourceowner" in q["scope"]
-    # another organization: not without the list
+    # no organization is forced (Raoul signs in from his own), no identity provider unless asked
+    assert "urn:zitadel:iam:org:id:" not in q["scope"] and "urn:zitadel:iam:org:idp:id:" not in q["scope"]
+    assert "urn:zitadel:iam:user:resourceowner" in q["scope"] and "urn:zitadel:iam:org:projects:roles" in q["scope"]
+    # another organization: not without the list or the role
     c2 = app.test_client()
     assert sign_in(c2, idp, "other@example.invalid", org="777777777").headers["Location"] == "/?login=not-invited"
+    c3 = app.test_client()
+    assert sign_in(c3, idp, "other@example.invalid", org="777777777", roles=["photos"]).headers["Location"] == \
+        "/?login=not-invited"
+
+
+def test_the_quiz_role_lets_in_from_any_organization(app, idp):
+    c = app.test_client()
+    assert sign_in(c, idp, "raoul.alt@example.invalid", org="999999999", roles=["quiz"]).headers["Location"] == "/"
+    assert c.get("/api/me").status_code == 200
+
+
+def test_sign_in_with_google_goes_straight_to_the_identity_provider(app, idp):
+    c = app.test_client()
+    assert sign_in(c, idp, "friend@example.invalid", org="424242424242", google=True).headers["Location"] == "/"
+    assert "urn:zitadel:iam:org:idp:id:313131313131" in idp.authorize_requests[-1]["scope"]
 
 
 def test_two_people_never_see_each_other(app, idp):

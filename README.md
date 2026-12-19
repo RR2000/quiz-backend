@@ -73,8 +73,9 @@ added to the home screen. `POST /auth/logout` returns the Zitadel end-session UR
 |---|---|
 | `QUIZ_BASE_URL` | public address, e.g. `https://quiz-dev.raoulrondinella.dev` |
 | `QUIZ_OIDC_ISSUER`, `QUIZ_OIDC_CLIENT_ID`, `QUIZ_OIDC_CLIENT_SECRET` | Zitadel; empty secret = public client with PKCE |
-| `QUIZ_OIDC_ORG_ID` | the Zitadel organization of the quiz users: its login policy applies (Google, no forced second factor) and **its members may use the site** (Raoul enables a person by creating her account there) |
-| `QUIZ_OIDC_IDP_ID` | optional: straight to this identity provider (Google) instead of the Zitadel login page |
+| `QUIZ_OIDC_ROLE` | role of the quiz project in Zitadel (e.g. `quiz`): whoever has it may use the site, from any organization. Zitadel also refuses the others itself ("check authorization on authentication") |
+| `QUIZ_OIDC_ORG_ID` | optional: the family organization; its members may use the site even without the role. No organization is forced at login, so people from other organizations (Raoul, with his passkey) can sign in too |
+| `QUIZ_OIDC_IDP_ID` | optional: the "Entra con Google" button (`/auth/login?with=google`) goes straight to this identity provider; plain `/auth/login` shows the Zitadel login page |
 | `QUIZ_ALLOWED_EMAILS` | optional extra invite list: verified e-mails allowed from other organizations (secret of the deployment, never in git) |
 | `QUIZ_ADMIN_EMAILS` | also allowed, and see the error reports (default `raoul@raoulrondinella.dev`) |
 | `QUIZ_FOCUS_TOPICS` | `section.topic` trained first until there are 40 answers of one's own, e.g. `rv.quantificatori` |

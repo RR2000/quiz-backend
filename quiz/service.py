@@ -205,7 +205,7 @@ def create(user, subject, mode, section=None, topic=None, count=None, focus=()):
         blocks = [{"key": "review", "label": title, "minutes": None, "count": len(rows)}]
         scoring = s["exam"]["scoring"]
     else:
-        raise QuizError("mode", "Modalita' sconosciuta.")
+        raise QuizError("mode", "Modalità sconosciuta.")
     if not rows:
         raise QuizError("empty", "Non ci sono ancora domande per questo argomento.")
     with db.tx() as cur:
@@ -325,18 +325,18 @@ def answer(user, qid, position, choice):
     with db.tx() as cur:
         q = _load(user, qid, lock=True, cur=cur)
         if q["finished_at"]:
-            raise QuizError("finished", "Il quiz e' gia' finito.", 409)
+            raise QuizError("finished", "Il quiz è già finito.", 409)
         cur.execute("SELECT * FROM quiz_items WHERE quiz_id = %s AND position = %s", (qid, position))
         r = cur.fetchone()
         if not r:
             raise QuizError("position", "Domanda inesistente.", 404)
         if q["mode"] == "exam":
             if r["block"] != q["block_index"]:
-                raise QuizError("block-closed", "Questa sezione e' chiusa.", 409)
+                raise QuizError("block-closed", "Questa sezione è chiusa.", 409)
             if _deadline_passed(q):
                 raise QuizError("time-up", "Tempo scaduto per questa sezione.", 409)
         elif r["answered_at"] is not None:
-            raise QuizError("answered", "Hai gia' risposto a questa domanda.", 409)
+            raise QuizError("answered", "Hai già risposto a questa domanda.", 409)
         it = content.render(r["item_id"])
         if choice is not None and not (isinstance(choice, int) and 0 <= choice < len(it["choices"])):
             raise QuizError("choice", "Risposta non valida.")

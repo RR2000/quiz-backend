@@ -15,7 +15,7 @@ SUBJECTS = {
         "choices": 4,
         "exam": {
             "label": "Simulazione d'esame",
-            "note": "Formato di allenamento: 20 domande in 40 minuti, +1 per ogni risposta giusta, nessuna penalita'.",
+            "note": "Formato di allenamento: 20 domande in 40 minuti, +1 per ogni risposta giusta, nessuna penalità.",
             # one timed block with questions from every section
             "blocks": [{"key": "all", "label": "Esame", "minutes": 40, "count": 20}],
             "scoring": {"right": 1.0, "wrong": 0.0, "blank": 0.0},
@@ -23,7 +23,7 @@ SUBJECTS = {
         "sections": {
             "numeri": {"label": "Sistemi di numerazione", "topics": {
                 "conversioni": "Conversioni decimale, binario, esadecimale",
-                "bit": "Bit, byte e quantita' rappresentabili",
+                "bit": "Bit, byte e quantità rappresentabili",
             }},
             "operazioni": {"label": "Operazioni sui bit", "topics": {
                 "and-or-xor": "AND, OR, XOR e NOT su 8 bit",
@@ -40,7 +40,7 @@ SUBJECTS = {
                 "scrivi": "Scrivere un programma",
             }},
             "logica": {"label": "Logica", "topics": {
-                "tabelle": "Tabelle di verita'",
+                "tabelle": "Tabelle di verità",
                 "equivalenze": "Equivalenze e regole (De Morgan, implicazione)",
                 "traduzione": "Dall'italiano al linguaggio logico",
             }},
@@ -87,7 +87,7 @@ SUBJECTS = {
             }},
             "rn": {"label": "Ragionamento numerico", "topics": {
                 "successioni": "Successioni numeriche",
-                "percentuali": "Percentuali e probabilita'",
+                "percentuali": "Percentuali e probabilità",
                 "problemi": "Problemi",
             }},
             "bio": {"label": "Biologia", "topics": {

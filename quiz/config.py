@@ -19,9 +19,12 @@ def load(env=None):
         "OIDC_ISSUER": e.get("QUIZ_OIDC_ISSUER", "").rstrip("/"),
         "OIDC_CLIENT_ID": e.get("QUIZ_OIDC_CLIENT_ID", ""),
         "OIDC_CLIENT_SECRET": e.get("QUIZ_OIDC_CLIENT_SECRET", ""),
-        # the Zitadel organization of the quiz users: its login policy applies (Google, no forced second factor)
+        # who may use the site without being on the e-mail list: whoever has this role in the quiz project of Zitadel
+        # (granted to the family organization and to Raoul), or is a member of this organization (the family one).
+        # Zitadel also refuses the others itself ("check authorization on authentication" on the project).
+        "OIDC_ROLE": e.get("QUIZ_OIDC_ROLE", ""),
         "OIDC_ORG_ID": e.get("QUIZ_OIDC_ORG_ID", ""),
-        # optional: straight to this identity provider (Google) instead of the Zitadel login page
+        # optional: the "Entra con Google" button goes straight to this identity provider
         "OIDC_IDP_ID": e.get("QUIZ_OIDC_IDP_ID", ""),
         "OIDC_ALLOW_HTTP": e.get("QUIZ_OIDC_ALLOW_HTTP", "") == "1",
         # invite only: who may use the site (verified e-mail of the Zitadel account); admins see the error reports.

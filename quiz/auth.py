@@ -2,8 +2,10 @@
 
 - /auth/login: starts the authorization code flow (PKCE); the state lives in the database, not in a cookie, so the
   flow survives the iPhone moving between Safari and an app added to the home screen.
-- /auth/callback: checks the person (verified e-mail, and either a member of the Zitadel organization of the quiz
-  users or on the e-mail invite list), creates the session, back to the app. Data is keyed on the Zitadel subject.
+- /auth/login?with=google goes straight to Google (the family members); plain /auth/login shows the Zitadel login page
+  (Raoul: passkey).
+- /auth/callback: checks the person (verified e-mail, and the quiz role in Zitadel, membership of the family
+  organization or the e-mail invite list), creates the session, back to the app. Data is keyed on the Zitadel subject.
 - The session cookie is HttpOnly, Secure, SameSite=Lax, set by the server (Safari does not cap it at 7 days as it does
   for cookies written by scripts) and rolling: each visit extends it to SESSION_DAYS.
 """
@@ -41,7 +43,7 @@ def _cfg():
 def login():
     cfg = _cfg()
     try:
-        url, state, nonce, verifier = oidc.start(cfg)
+        url, state, nonce, verifier = oidc.start(cfg, google=request.args.get("with") == "google")
     except oidc.OidcError as e:
         current_app.logger.warning("login: %s", e)
         return redirect("/?login=unavailable")
@@ -69,7 +71,8 @@ def callback():
         current_app.logger.warning("callback: %s", e)
         return redirect("/?login=failed")
     email = (person["email"] or "").lower()
-    member = bool(cfg["OIDC_ORG_ID"]) and person.get("org") == cfg["OIDC_ORG_ID"]
+    member = ((bool(cfg["OIDC_ORG_ID"]) and person.get("org") == cfg["OIDC_ORG_ID"])
+              or (bool(cfg["OIDC_ROLE"]) and cfg["OIDC_ROLE"] in person.get("roles", [])))
     listed = email in set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"])
     if not person["email_verified"] or not (listed or member):
         # invite only; never log the address
@@ -121,7 +124,7 @@ def load_user():
     if not row:
         return
     allowed = set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"])
-    if row["email"] not in allowed and not (row["member"] and cfg["OIDC_ORG_ID"]):
+    if row["email"] not in allowed and not (row["member"] and (cfg["OIDC_ORG_ID"] or cfg["OIDC_ROLE"])):
         # removed from the invite list: the session ends now
         db.run("DELETE FROM sessions WHERE token_hash = %s", (_hash(token),))
         return
