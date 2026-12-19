@@ -311,7 +311,7 @@ def gen_rgb(rng, d):
         distract = [r, g, b, int(f"{val:02X}"[::-1], 16), val + 16, 255 - val]
         prompt = f"Nel colore `{code}`, quanto vale in decimale la componente del {comp}?"
         idx = {"rosso": 0, "verde": 2, "blu": 4}[comp]
-        expl = (f"{rule} Il {comp} sono le cifre {code[idx:idx + 2]}: "
+        expl = (f"{rule} Il {comp} e' dato dalle cifre {code[idx:idx + 2]}: "
                 f"{HEX.index(code[idx])} x 16 + {HEX.index(code[idx + 1])} = {val}.")
         choices, ans = pick_choices(rng, right, [x for x in distract if 0 <= x <= 255], 4,
                                     fallback=lambda q: q.randrange(256))
@@ -513,7 +513,7 @@ GENERATORS = {
     "bits": (1, "numeri", gen_bits),
     "bitwise": (1, "operazioni", gen_bitwise),
     "ascii": (1, "testo", gen_ascii),
-    "rgb": (1, "immagini", gen_rgb),
+    "rgb": (2, "immagini", gen_rgb),
     "imgsize": (1, "immagini", gen_image_size),
     "robot-run": (1, "robot", gen_robot_run),
     "robot-count": (1, "robot", gen_robot_count),

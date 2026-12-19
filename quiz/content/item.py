@@ -95,6 +95,55 @@ def item(gen_id, subject, section, topic, difficulty, prompt, choices, answer, e
     return it
 
 
+_UNITS = re.compile(r"\s*(cm²|cm|euro|km/h|%)$")
+_DURATION = re.compile(r"^(?:(\d+) (?:ore|ora|h))?(?: e)? ?(?:(\d+) (?:minuti|min))?$")
+
+
+def numeric_value(text):
+    """The number a choice stands for, or None when it is not a single number: "x = 3/2", "2^10", "1,5 · 10^3",
+    "40 cm", "12,5 euro", "16π cm²", "1 ora e 30 minuti" (in hours). Two choices with the same value are the same
+    answer written twice, even when the texts differ ("32^5" and "2^25")."""
+    from fractions import Fraction
+
+    s = text.strip().strip("`\"«»")
+    if s.startswith("x = "):
+        s = s[4:]
+    s = _UNITS.sub("", s).strip()
+    m = _DURATION.match(s)
+    if m and (m.group(1) or m.group(2)):
+        return Fraction(int(m.group(1) or 0)) + Fraction(int(m.group(2) or 0), 60)
+    pi = s.endswith("π")
+    if pi:
+        s = s[:-1] or "1"
+
+    def num(t):
+        t = t.strip().replace(",", ".")
+        if re.fullmatch(r"-?\d+/\d+", t):
+            return Fraction(t)
+        if re.fullmatch(r"-?\d+(\.\d+)?", t):
+            return Fraction(t)
+        return None
+    v = None
+    m = re.fullmatch(r"(.+?) · 10\^(-?\d+)", s)
+    if m and num(m.group(1)) is not None:
+        v = num(m.group(1)) * Fraction(10) ** int(m.group(2))
+    else:
+        m = re.fullmatch(r"(-?\d+)\^(-?\d+)", s)
+        if m and abs(int(m.group(2))) <= 5000:
+            v = Fraction(int(m.group(1))) ** int(m.group(2))
+        elif not m:
+            v = num(s)
+    if v is None:
+        return None
+    return ("π", v) if pi else v
+
+
+def value_key(text):
+    """Key that makes two choices "the same answer": the number they stand for, else the text itself."""
+    v = numeric_value(text)
+    return ("v", v) if v is not None else ("t", text)
+
+
 def rng_for(name, version, difficulty, seed):
     return random.Random(f"{name}:{version}:{difficulty}:{seed}")
 
