@@ -27,6 +27,9 @@ def load(env=None):
         # optional: the "Entra con Google" button goes straight to this identity provider
         "OIDC_IDP_ID": e.get("QUIZ_OIDC_IDP_ID", ""),
         "OIDC_ALLOW_HTTP": e.get("QUIZ_OIDC_ALLOW_HTTP", "") == "1",
+        # API access with Zitadel tokens (api_token.py): the API application's file (client id, secret, project id),
+        # written by ferraglia's auth config. Missing or empty = off, a bearer token gets the usual 401.
+        "API_CLIENT_FILE": e.get("QUIZ_API_CLIENT_FILE", ""),
         # invite only: who may use the site (verified e-mail of the Zitadel account); admins see the error reports.
         # The list lives in the deployment secrets, never in this public repository.
         "ALLOWED_EMAILS": [x.lower() for x in _list(e.get("QUIZ_ALLOWED_EMAILS", ""))],

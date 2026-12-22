@@ -8,6 +8,8 @@
   organization or the e-mail invite list), creates the session, back to the app. Data is keyed on the Zitadel subject.
 - The session cookie is HttpOnly, Secure, SameSite=Lax, set by the server (Safari does not cap it at 7 days as it does
   for cookies written by scripts) and rolling: each visit extends it to SESSION_DAYS.
+- Without a session cookie, a Zitadel token (`Authorization: Bearer`) is the other way in, for scripts and the
+  assistant (api_token.py, ferraglia docs/api-access.md).
 """
 import hashlib
 import secrets
@@ -16,7 +18,7 @@ from functools import wraps
 
 from flask import current_app, g, jsonify, make_response, redirect, request
 
-from . import db, oidc
+from . import api_token, db, oidc
 
 COOKIE = "quiz_session"
 
@@ -112,19 +114,51 @@ def logout():
     return resp
 
 
+def _allowed(cfg, email, member):
+    allowed = set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"])
+    return email in allowed or bool(member and (cfg["OIDC_ORG_ID"] or cfg["OIDC_ROLE"]))
+
+
+def _api_error(status, code):
+    return jsonify({"error": code}), status
+
+
+def load_api_user(cfg, token):
+    """A Zitadel token instead of the cookie (api_token.py): the person in g.user, or the error response."""
+    if request.path.startswith("/auth/"):
+        return _api_error(403, "API_SESSION_ONLY")
+    try:
+        who = api_token.principal(cfg, token)
+    except api_token.ApiTokenError as e:
+        if e.status == 401:
+            return None  # unauthenticated, the usual 401 of the route
+        current_app.logger.info("api token: %s", e.code)
+        return _api_error(e.status, e.code)
+    row = db.one("SELECT id, email, name, member FROM users WHERE sub = %s", (who["identity"],))
+    if not row or not _allowed(cfg, row["email"], row["member"]):
+        current_app.logger.info("api token: API_NO_ACCOUNT for Zitadel user %s", who["sub"])
+        return _api_error(403, "API_NO_ACCOUNT")
+    if not who["write"] and request.method not in api_token.READ_METHODS:
+        return _api_error(403, "API_READ_ONLY")
+    g.user = {"id": row["id"], "email": row["email"], "name": row["name"],
+              "admin": row["email"] in cfg["ADMIN_EMAILS"], "api": "write" if who["write"] else "read"}
+    return None
+
+
 def load_user():
-    """Before each request: the person of the session cookie in g.user (or None); extends the session."""
+    """Before each request: the person of the session cookie in g.user (or None); extends the session. Without a
+    cookie, a Zitadel bearer token (load_api_user). Returns a response only to refuse the request."""
     g.user = None
     token = request.cookies.get(COOKIE)
-    if not token:
-        return
     cfg = _cfg()
+    if not token:
+        api = api_token.bearer(request.headers.get("Authorization"))
+        return load_api_user(cfg, api) if api else None
     row = db.one("""SELECT s.expires_at, u.id, u.email, u.name, u.member FROM sessions s JOIN users u ON u.id = s.user_id
                     WHERE s.token_hash = %s AND s.expires_at > now()""", (_hash(token),))
     if not row:
         return
-    allowed = set(cfg["ALLOWED_EMAILS"]) | set(cfg["ADMIN_EMAILS"])
-    if row["email"] not in allowed and not (row["member"] and (cfg["OIDC_ORG_ID"] or cfg["OIDC_ROLE"])):
+    if not _allowed(cfg, row["email"], row["member"]):
         # removed from the invite list: the session ends now
         db.run("DELETE FROM sessions WHERE token_hash = %s", (_hash(token),))
         return

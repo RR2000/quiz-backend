@@ -1,6 +1,7 @@
 """Test fixtures: a real Postgres (QUIZ_TEST_DB_*; CI: the service container, already migrated by Flyway; on a PC the
 migrations are applied here if the schema is missing), the fake IdP, the Flask app and signed-in clients."""
 import glob
+import json
 import os
 import re
 import urllib.parse
@@ -8,6 +9,7 @@ import urllib.parse
 import psycopg
 import pytest
 
+from quiz import api_token
 from quiz import config as config_mod
 from quiz import create_app
 from tests.fake_idp import FakeIdp
@@ -61,10 +63,17 @@ def idp():
     i.stop()
 
 
+API_PROJECT = "300000000000000001"
+
+
 @pytest.fixture(scope="session")
-def app(idp):
+def app(idp, tmp_path_factory):
     migrate_if_needed()
-    cfg = config_mod.load(env(idp))
+    # the API application's file, as ferraglia's auth config writes it (docs/api-access.md)
+    client_file = tmp_path_factory.mktemp("api") / "client.json"
+    client_file.write_text(json.dumps({"client_id": idp.api_client[0], "client_secret": idp.api_client[1],
+                                       "project_id": API_PROJECT, "owner_subject": "1"}))
+    cfg = config_mod.load(env(idp, QUIZ_API_CLIENT_FILE=str(client_file)))
     cfg["TESTING"] = True
     a = create_app(cfg)
     yield a
@@ -73,9 +82,12 @@ def app(idp):
 
 
 @pytest.fixture(autouse=True)
-def clean(app):
+def clean(app, idp):
     with psycopg.connect(**DB, autocommit=True) as c:
         c.execute("TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY CASCADE")
+    api_token.clear_cache()
+    idp.api_tokens.clear()
+    idp.introspection_down = False
     yield
 
 
