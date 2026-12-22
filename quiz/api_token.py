@@ -2,8 +2,9 @@
 (this is the code of chat-archive-backend, chat_archive/auth.py): a script or the assistant calls the API with
 `Authorization: Bearer <Zitadel token>` instead of the session cookie.
 
-- Introspection (RFC 7662) with the API application of this app (Basic auth; client id, secret and project id in the
-  file QUIZ_API_CLIENT_FILE, written by ferraglia's auth config). No file = API access off: a bearer token is a 401.
+- Introspection (RFC 7662) with the API application of this app (Basic auth): QUIZ_API_CLIENT_ID,
+  QUIZ_API_CLIENT_SECRET and QUIZ_API_PROJECT_ID, written by ferraglia's deploy from the file of its auth config.
+  Empty = API access off: a bearer token is a 401.
 - Cached 60 s by the SHA-256 of the token (never the token); Zitadel unreachable = 401, nothing cached.
 - Required: active, iss = QUIZ_OIDC_ISSUER, aud contains the project id of "api", a role api.read or api.write
   (no role: 403 API_NO_ROLE).
@@ -46,17 +47,10 @@ def bearer(authorization):
 
 
 def api_client(cfg):
-    path = cfg.get("API_CLIENT_FILE")
-    if not path:
-        return None
-    try:
-        with open(path, encoding="utf-8") as f:
-            c = json.load(f)
-    except (OSError, ValueError):
-        return None
-    if isinstance(c, dict) and c.get("client_id") and c.get("client_secret") and str(c.get("project_id", "")).isdigit():
-        return c
-    return None
+    """The API application of this app, or None (API access off)."""
+    c = {"client_id": cfg.get("API_CLIENT_ID") or "", "client_secret": cfg.get("API_CLIENT_SECRET") or "",
+         "project_id": str(cfg.get("API_PROJECT_ID") or "")}
+    return c if c["client_id"] and c["client_secret"] and c["project_id"].isdigit() else None
 
 
 def introspect(cfg, client, token):

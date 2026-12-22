@@ -150,15 +150,10 @@ def test_cache_and_zitadel_down(app, idp, tokens):
     assert call(api, "GET", "/api/me", "write-token").status_code == 200
 
 
-def test_api_access_off_without_the_client_file(app, idp, tokens):
+def test_api_access_off_without_the_client(app, idp, tokens, monkeypatch):
     admin_signed_in_once(app, idp)
-    cfg = app.config["QUIZ"]
-    saved = cfg["API_CLIENT_FILE"]
-    cfg["API_CLIENT_FILE"] = ""
-    try:
-        assert call(app.test_client(), "GET", "/api/me", "read-token").status_code == 401
-    finally:
-        cfg["API_CLIENT_FILE"] = saved
+    monkeypatch.setitem(app.config["QUIZ"], "API_CLIENT_SECRET", "")
+    assert call(app.test_client(), "GET", "/api/me", "read-token").status_code == 401
 
 
 def test_the_session_cookie_still_wins(app, idp, tokens, student):
