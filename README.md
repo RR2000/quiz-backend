@@ -51,7 +51,7 @@ rendering and drop out of the review list).
 
 ## API
 
-All under `/api`, JSON, session cookie. POSTs must be JSON from the site's own origin.
+All under `/api`, JSON, session cookie (or a Zitadel token, below). POSTs must be JSON from the site's own origin.
 
 | | |
 |---|---|
@@ -66,6 +66,17 @@ All under `/api`, JSON, session cookie. POSTs must be JSON from the site's own o
 | `POST /api/reports` | `{item_id, message}` ("segnala errore") |
 | `GET /api/admin/reports`, `POST /api/admin/reports/<id>/resolve`, `GET /api/admin/item?id=` | admins only |
 
+**Without a browser** (scripts, the Claude sessions, the assistant of ai.): `Authorization: Bearer <Zitadel token>`
+instead of the cookie, the rules of ferraglia's `docs/api-access.md`, the same as the other apps (`quiz/api_token.py`):
+
+- introspection with the API application of the app (`QUIZ_API_CLIENT_*`), cached 60 s by the SHA-256 of the token;
+  required: active, the issuer, the `api` project in `aud`, a role `api.read` or `api.write` (else 403 `API_NO_ROLE`);
+- the person: `acts_for` of the token (the machine user `raoul-claude` acts for Raoul), else its subject; the quiz
+  account with that Zitadel subject, which exists after a first sign-in on the site (else 403 `API_NO_ACCOUNT`);
+- `api.read`: GET and HEAD only (403 `API_READ_ONLY`); `api.write`: everything above, admin routes included for an
+  admin; `/auth/*` stays for the browser (403 `API_SESSION_ONLY`);
+- a bad, expired or revoked token, or Zitadel unreachable: the usual 401. Never the token in the logs.
+
 Sign-in: `GET /auth/login?next=/...` → Zitadel (authorization code + PKCE, `ui_locales=it`) → `GET /auth/callback`.
 The login state is kept in the database, not in a cookie, so it survives the iPhone switching between Safari and the app
 added to the home screen. `POST /auth/logout` returns the Zitadel end-session URL.
@@ -79,6 +90,7 @@ added to the home screen. `POST /auth/logout` returns the Zitadel end-session UR
 | `QUIZ_OIDC_ROLE` | role of the quiz project in Zitadel (e.g. `quiz`): whoever has it may use the site, from any organization. Zitadel also refuses the others itself ("check authorization on authentication") |
 | `QUIZ_OIDC_ORG_ID` | optional: the family organization; its members may use the site even without the role. No organization is forced at login, so people from other organizations (Raoul, with his passkey) can sign in too |
 | `QUIZ_OIDC_IDP_ID` | optional: the "Entra con Google" button (`/auth/login?with=google`) goes straight to this identity provider; plain `/auth/login` shows the Zitadel login page |
+| `QUIZ_API_CLIENT_ID`, `QUIZ_API_CLIENT_SECRET`, `QUIZ_API_PROJECT_ID` | optional: API access with Zitadel tokens, the API application of the app (ferraglia's deploy passes them from the file of its auth config); empty = off |
 | `QUIZ_ALLOWED_EMAILS` | optional extra invite list: verified e-mails allowed from other organizations (secret of the deployment, never in git) |
 | `QUIZ_ADMIN_EMAILS` | also allowed, and see the error reports (default `raoul@raoulrondinella.dev`) |
 | `QUIZ_FOCUS_TOPICS` | `section.topic` trained first until there are 40 answers of one's own, e.g. `rv.quantificatori` |

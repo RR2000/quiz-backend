@@ -8,6 +8,7 @@ import urllib.parse
 import psycopg
 import pytest
 
+from quiz import api_token
 from quiz import config as config_mod
 from quiz import create_app
 from tests.fake_idp import FakeIdp
@@ -61,10 +62,15 @@ def idp():
     i.stop()
 
 
+API_PROJECT = "300000000000000001"
+
+
 @pytest.fixture(scope="session")
 def app(idp):
     migrate_if_needed()
-    cfg = config_mod.load(env(idp))
+    # the API application, as ferraglia's deploy passes it (docs/api-access.md)
+    cfg = config_mod.load(env(idp, QUIZ_API_CLIENT_ID=idp.api_client[0], QUIZ_API_CLIENT_SECRET=idp.api_client[1],
+                              QUIZ_API_PROJECT_ID=API_PROJECT))
     cfg["TESTING"] = True
     a = create_app(cfg)
     yield a
@@ -73,9 +79,12 @@ def app(idp):
 
 
 @pytest.fixture(autouse=True)
-def clean(app):
+def clean(app, idp):
     with psycopg.connect(**DB, autocommit=True) as c:
         c.execute("TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY CASCADE")
+    api_token.clear_cache()
+    idp.api_tokens.clear()
+    idp.introspection_down = False
     yield
 
 

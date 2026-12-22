@@ -1,5 +1,6 @@
 """A fake OpenID Connect provider (the Zitadel of the tests): discovery, authorize, token with PKCE, userinfo,
-end_session. Real HTTP on 127.0.0.1, because the app calls the token and userinfo endpoints server to server.
+end_session, and the introspection of API tokens. Real HTTP on 127.0.0.1, because the app calls the token, userinfo
+and introspection endpoints server to server.
 
     idp = FakeIdp(); idp.start()
     idp.next_user = {"sub": "1", "email": "a@example.invalid", "email_verified": True, "name": "A"}
@@ -28,6 +29,11 @@ class FakeIdp:
         self.tokens = {}
         self.authorize_requests = []
         self.fail_token = False
+        # introspection (/oauth/v2/introspect): token -> answer; unknown tokens are inactive
+        self.api_client = ("quiz-api", "api-s3cret")
+        self.api_tokens = {}
+        self.introspections = 0
+        self.introspection_down = False
         self.wrong_nonce = False
         self.srv = None
 
@@ -97,6 +103,17 @@ class FakeIdp:
                 n = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(n).decode()
                 form = dict(urllib.parse.parse_qsl(raw))
+                if self.path == "/oauth/v2/introspect":
+                    idp.introspections += 1
+                    if idp.introspection_down:
+                        return self.send_json(503, {})
+                    want = "Basic " + base64.b64encode(":".join(idp.api_client).encode()).decode()
+                    if self.headers.get("Authorization", "") != want:
+                        return self.send_json(401, {"error": "invalid_client"})
+                    data = dict(idp.api_tokens.get(form.get("token"), {"active": False}))
+                    if data.get("active"):
+                        data.setdefault("iss", idp.issuer)
+                    return self.send_json(200, data)
                 if self.path != "/token":
                     return self.send_json(404, {})
                 auth = self.headers.get("Authorization", "")

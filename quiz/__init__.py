@@ -26,7 +26,7 @@ def create_app(cfg=None):
             if not request.is_json:
                 return jsonify({"error": "json"}), 415
         if request.path.startswith(("/api/", "/auth/logout")) and request.path != "/api/health":
-            auth.load_user()
+            return auth.load_user()
 
     @app.after_request
     def after(resp):
@@ -52,7 +52,10 @@ def create_app(cfg=None):
     @app.get("/api/me")
     @auth.required
     def me():
-        return jsonify({"name": g.user["name"], "admin": g.user["admin"], "env": cfg["ENV_LABEL"]})
+        me = {"name": g.user["name"], "admin": g.user["admin"], "env": cfg["ENV_LABEL"]}
+        if g.user.get("api"):
+            me["api"] = g.user["api"]  # signed in with a Zitadel token: read or write
+        return jsonify(me)
 
     @app.get("/api/catalog")
     @auth.required
